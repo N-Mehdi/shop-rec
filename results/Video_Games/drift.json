@@ -1,0 +1,27 @@
+{
+  "category": "Video_Games",
+  "reference_users": 9035,
+  "current_users": 12609,
+  "reference_cutoff": "2022-01-01",
+  "current_cutoff": "2022-06-30",
+  "psi_alert": 0.2,
+  "dimensions": {
+    "recommended_category": {
+      "psi": 0.10678842227676659,
+      "js": 0.13772196254598762,
+      "alert": false
+    },
+    "recommendation_score": {
+      "psi": 0.03000690078599123,
+      "ks": 0.06805159551050205,
+      "reference_mean": 0.24534039235241942,
+      "current_mean": 0.21354029487917656,
+      "alert": false
+    },
+    "purchased_category": {
+      "psi": 0.06592346736967374,
+      "js": 0.10854500306183817,
+      "alert": false
+    }
+  }
+}

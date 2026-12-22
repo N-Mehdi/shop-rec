@@ -1,0 +1,106 @@
+{
+  "summary": {
+    "test_candidate_recall": 0.04522538622492285,
+    "fit_candidate_recall": 0.0581721411325025,
+    "training_positives": 2939,
+    "seconds": 2039.254978056997,
+    "best_single": "popularity_recent",
+    "delta_ndcg_vs_best_single": 0.00013383868545406306,
+    "delta_ci_low": -0.0006210375484894454,
+    "delta_ci_high": 0.0008963336135479322,
+    "gain_vs_best_single_recall@10": 0.07205963705995178,
+    "gain_vs_best_single_ndcg@10": 0.027375223358370837
+  },
+  "ablation": [
+    [
+      "no SASRec features",
+      0.0075079092757299,
+      0.005035735946048674
+    ],
+    [
+      "no co-occurrence features",
+      0.008231039928710788,
+      0.005476545684770473
+    ],
+    [
+      "no content-similarity features",
+      0.008142178963344411,
+      0.005475238793823935
+    ],
+    [
+      "no popularity/recency features",
+      0.006544993168525557,
+      0.004606616927091441
+    ]
+  ],
+  "importance": [
+    [
+      "pop_rank",
+      3633.7667179107666
+    ],
+    [
+      "sasrec_score",
+      2143.716796875
+    ],
+    [
+      "cooc_rank",
+      1672.2166919708252
+    ],
+    [
+      "item_last_sale_days",
+      1504.7307205200195
+    ],
+    [
+      "pop_recent",
+      1446.4522895812988
+    ],
+    [
+      "item_age_days",
+      1316.4496994018555
+    ],
+    [
+      "sasrec_rank",
+      1020.7208919525146
+    ],
+    [
+      "sim_fused",
+      884.6558017730713
+    ],
+    [
+      "user_last_purchase_days",
+      770.6879043579102
+    ],
+    [
+      "pop_all",
+      578.3894996643066
+    ],
+    [
+      "sim_text",
+      424.56909942626953
+    ],
+    [
+      "sim_image",
+      392.8064994812012
+    ],
+    [
+      "sim_rank",
+      377.5498046875
+    ],
+    [
+      "same_store_share",
+      377.31019592285156
+    ],
+    [
+      "n_sources",
+      228.95740127563477
+    ],
+    [
+      "user_history_len",
+      170.83990097045898
+    ],
+    [
+      "cooc_score",
+      87.22570037841797
+    ]
+  ]
+}

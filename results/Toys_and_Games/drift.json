@@ -1,0 +1,27 @@
+{
+  "category": "Toys_and_Games",
+  "reference_users": 25000,
+  "current_users": 25000,
+  "reference_cutoff": "2022-01-01",
+  "current_cutoff": "2022-06-30",
+  "psi_alert": 0.2,
+  "dimensions": {
+    "recommended_category": {
+      "psi": 0.20425860626767206,
+      "js": 0.18839164914176446,
+      "alert": true
+    },
+    "recommendation_score": {
+      "psi": 0.46456857508528987,
+      "ks": 0.28866400000000003,
+      "reference_mean": 0.15079048249788932,
+      "current_mean": 0.1216143339210696,
+      "alert": true
+    },
+    "purchased_category": {
+      "psi": 0.06487545768138397,
+      "js": 0.10776384312939226,
+      "alert": false
+    }
+  }
+}

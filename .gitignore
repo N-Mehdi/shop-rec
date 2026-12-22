@@ -221,3 +221,11 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# --- shop-rec ---
+/data/
+/models/
+/wandb/
+/artifacts/
+kaggle/*/build/
+kaggle/*/output/

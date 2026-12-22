@@ -1,0 +1,106 @@
+{
+  "summary": {
+    "test_candidate_recall": 0.16030970495736996,
+    "fit_candidate_recall": 0.1783015790645413,
+    "training_positives": 2719,
+    "seconds": 254.393107322976,
+    "best_single": "sasrec",
+    "delta_ndcg_vs_best_single": 0.006207421440211632,
+    "delta_ci_low": 0.004775170159012434,
+    "delta_ci_high": 0.0076706671727296925,
+    "gain_vs_best_single_recall@10": 0.3045625171339561,
+    "gain_vs_best_single_ndcg@10": 0.2962644950031692
+  },
+  "ablation": [
+    [
+      "no SASRec features",
+      0.040449063110084914,
+      0.025094546696546365
+    ],
+    [
+      "no co-occurrence features",
+      0.04269407250381714,
+      0.026823429379159453
+    ],
+    [
+      "no content-similarity features",
+      0.03782147872778662,
+      0.023550397331407232
+    ],
+    [
+      "no popularity/recency features",
+      0.035235586005448266,
+      0.022806913202731007
+    ]
+  ],
+  "importance": [
+    [
+      "sasrec_score",
+      4580.703619003296
+    ],
+    [
+      "sasrec_rank",
+      4019.261468887329
+    ],
+    [
+      "item_age_days",
+      2996.3862953186035
+    ],
+    [
+      "sim_text",
+      2480.1991052627563
+    ],
+    [
+      "sim_fused",
+      2399.3888235092163
+    ],
+    [
+      "pop_recent",
+      2178.9536933898926
+    ],
+    [
+      "pop_rank",
+      2105.502715110779
+    ],
+    [
+      "item_last_sale_days",
+      1878.3642015457153
+    ],
+    [
+      "same_store_share",
+      1606.4399890899658
+    ],
+    [
+      "sim_image",
+      1599.5630025863647
+    ],
+    [
+      "pop_all",
+      1576.7631902694702
+    ],
+    [
+      "user_last_purchase_days",
+      1424.5410013198853
+    ],
+    [
+      "sim_rank",
+      1267.0823049545288
+    ],
+    [
+      "user_history_len",
+      948.2816982269287
+    ],
+    [
+      "cooc_rank",
+      540.9031047821045
+    ],
+    [
+      "n_sources",
+      507.0988960266113
+    ],
+    [
+      "cooc_score",
+      435.11290168762207
+    ]
+  ]
+}

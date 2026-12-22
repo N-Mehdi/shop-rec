@@ -1,0 +1,105 @@
+# Hyperparameters and protocol settings. Paths, URLs and secrets live in .env.
+# Values apply to every category; [overrides.<category>.<section>] tables replace some of them
+# for one category (see the end of the file).
+
+[data]
+min_review_rating = 1          # every review counts as an interaction (purchase proxy)
+
+[split]
+# Window before SPLIT_CUTOFF_DATE used to train the reranker (candidates fitted before it).
+# The test window runs from SPLIT_CUTOFF_DATE to the end of the data.
+rerank_window_days = 180
+
+[popularity]
+recent_window_days = 180
+
+[eval]
+k = 10
+max_users = 0                  # evaluated users per period: fixed random sample (0 = all users)
+
+[cooc]
+max_items = 50                 # users with longer histories are truncated to their last items
+window_days = 365              # two items co-occur if bought by the same user within this window
+normalization = "cosine"       # "count" or "cosine"
+recency_decay = 0.8            # weight of the n-th most recent history item: decay ** n
+neighbors = 100                # neighbours kept per item
+min_count = 2                  # pairs bought together by fewer users are ignored (noise)
+
+[embeddings]
+text_model = "sentence-transformers/all-MiniLM-L6-v2"
+image_model = "ViT-B-32"
+image_pretrained = "laion2b_s34b_b79k"
+text_batch_size = 128
+image_batch_size = 256
+max_text_chars = 1000
+download_workers = 32
+download_timeout = 10.0
+text_weight = 0.5              # weight of text vs image in the fused vector
+sample_items = 500             # catalog size used by --sample runs
+
+[similar]
+history_items = 5              # last items of the user used as queries
+candidates_per_query = 50
+recency_decay = 0.8
+new_item_boost = 0.05          # added to the similarity of items without train interactions
+new_candidates_per_query = 10  # extra neighbours searched among new items only
+
+[sasrec]
+max_len = 50
+hidden_dim = 64
+num_blocks = 2
+num_heads = 2
+dropout = 0.3
+lr = 0.001
+weight_decay = 0.01
+batch_size = 256
+epochs = 100                   # upper bound; early stopping on validation nDCG@10
+patience = 8
+min_length = 2                 # users with a single event carry no transition
+grid_since_days = [0, 365, 730, 1095]  # train only on users active in this window (0 = all)
+grid_content_init = [false, true]      # initialise item embeddings with PCA of text embeddings
+sample_users = 60000           # --sample: random users kept
+sample_epochs = 3              # --sample: epochs
+
+[reranker]
+candidates_per_source = 50
+num_leaves = 15
+learning_rate = 0.05
+n_estimators = 1000
+min_child_samples = 50
+feature_fraction = 0.8
+bagging_fraction = 0.8
+truncation_level = 20
+early_stopping_rounds = 50
+valid_fraction = 0.2           # share of training users held out for early stopping
+
+[categories]
+# Product categories used by monitoring: the metadata category path (levels `metadata_start` to
+# `metadata_start + metadata_depth - 1`) when it covers at least `min_coverage` of the catalog
+# (the `max_categories` most frequent paths, the rest grouped as "Other"), otherwise k-means
+# clusters of the text embeddings.
+metadata_start = 1             # level 0 is the department ("Video Games")
+metadata_depth = 2             # e.g. "PC / Games", "Puzzles / Jigsaw Puzzles"
+min_coverage = 0.8
+max_categories = 20
+n_clusters = 20                # k-means fallback
+iterations = 25
+name_words = 3
+
+[monitoring]
+psi_alert = 0.2                # population stability index above which drift is flagged
+score_bins = 10
+window_days = 180              # reference = serving at the cutoff, current = window_days later
+
+# --- Per-category overrides -------------------------------------------------------------------
+# Toys_and_Games: 162k products, 432k users, 130k test users with history.
+[overrides.Toys_and_Games.eval]
+max_users = 25000              # CPU budget: every model is scored on the same seeded sample
+
+[overrides.Toys_and_Games.sasrec]
+batch_size = 128               # 162k-way softmax: ~1.4k positions x 162k logits per batch
+grid_since_days = [0, 730]     # 4 variants instead of 8 to fit the Kaggle session
+patience = 5
+
+[overrides.Toys_and_Games.categories]
+metadata_depth = 1             # 173 toy types at level 1; two levels would leave 34% in "Other"

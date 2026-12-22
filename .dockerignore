@@ -1,0 +1,10 @@
+.env
+.git
+.venv
+.ruff_cache
+.pytest_cache
+data
+models
+wandb
+kaggle
+**/__pycache__

@@ -1,0 +1,120 @@
+# Full local stack: Qdrant, one-shot bootstrap (data + W&B artifacts + index for every category of
+# AMAZON_CATEGORIES), API, UI, monitoring.
+name: shop-rec
+
+x-shoprec-env: &shoprec-env
+  HF_DATASET: ${HF_DATASET:-McAuley-Lab/Amazon-Reviews-2023}
+  AMAZON_CATEGORY: ${AMAZON_CATEGORY:?set AMAZON_CATEGORY in .env}
+  AMAZON_CATEGORIES: ${AMAZON_CATEGORIES:-${AMAZON_CATEGORY}}
+  SPLIT_CUTOFF_DATE: ${SPLIT_CUTOFF_DATE:?set SPLIT_CUTOFF_DATE in .env}
+  SEED: ${SEED:-42}
+  DEVICE: cpu
+  DATA_DIR: /data
+  MODELS_DIR: /models
+  QDRANT_URL: http://qdrant:6333
+  QDRANT_COLLECTION: ${QDRANT_COLLECTION:-products}
+  WANDB_PROJECT: ${WANDB_PROJECT:-shop-rec}
+  TOP_K: ${TOP_K:-10}
+
+services:
+  qdrant:
+    image: qdrant/qdrant:v1.20.2
+    ports:
+      - "127.0.0.1:${QDRANT_HOST_PORT:-6333}:6333"
+    volumes:
+      - qdrant_data:/qdrant/storage
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c ':> /dev/tcp/127.0.0.1/6333' || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  bootstrap:
+    build:
+      context: .
+      dockerfile: docker/api.Dockerfile
+    image: shop-rec-api:latest
+    command: ["python", "scripts/bootstrap.py"]
+    environment:
+      <<: *shoprec-env
+      HF_TOKEN: ${HF_TOKEN:-}
+      WANDB_API_KEY: ${WANDB_API_KEY:?bootstrap downloads the models from W&B Artifacts}
+      WANDB_MODE: disabled
+    volumes:
+      - shoprec_data:/data
+      - shoprec_models:/models
+    depends_on:
+      qdrant:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    image: shop-rec-api:latest
+    environment:
+      <<: *shoprec-env
+      WANDB_MODE: disabled
+    volumes:
+      - shoprec_data:/data
+      - shoprec_models:/models
+    ports:
+      - "127.0.0.1:${API_PORT:-8000}:8000"
+    depends_on:
+      bootstrap:
+        condition: service_completed_successfully
+      qdrant:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8000/health | grep -q '\"ready\":true'"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 300s
+    restart: unless-stopped
+
+  ui:
+    build:
+      context: .
+      dockerfile: docker/app.Dockerfile
+    environment:
+      API_URL: http://api:8000
+    ports:
+      - "127.0.0.1:${UI_PORT:-8501}:8501"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    volumes:
+      - ./docker/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    ports:
+      - "127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"
+    depends_on:
+      - api
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:12.1.1
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set GRAFANA_ADMIN_PASSWORD in .env}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/shoprec.json
+    volumes:
+      - ./docker/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./docker/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
+    depends_on:
+      - prometheus
+    restart: unless-stopped
+
+volumes:
+  qdrant_data:
+  shoprec_data:
+  shoprec_models:
+  prometheus_data:
+  grafana_data:
