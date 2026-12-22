@@ -91,6 +91,24 @@ psi_alert = 0.2                # population stability index above which drift is
 score_bins = 10
 window_days = 180              # reference = serving at the cutoff, current = window_days later
 
+[serving]
+max_basket_items = 50          # basket size limit of /recommendations/session (= SASRec max_len)
+search_limit = 20              # default number of /items/search results
+max_search_limit = 100         # largest `limit` accepted by /items/search
+
+[shopping]
+# Near-duplicate filter of the basket blocks (shopping mode): a recommended product is dropped when
+# it shares its category with a basket item and their fused text+image cosine >= threshold.
+# The threshold is chosen on the validation window by scripts/evaluate_near_duplicates.py:
+# the lowest value of the grid whose mean relative nDCG@10 loss over `selection_blocks` stays
+# within `max_relative_ndcg_loss` of no filtering. Values above 1 disable the filter.
+near_duplicate_threshold = 0.75   # selected on Video_Games validation (results/Video_Games/near_duplicates.json)
+threshold_grid = [0.70, 0.75, 0.80, 0.85, 0.90, 0.95]
+max_relative_ndcg_loss = 0.02
+selection_blocks = ["for-you", "bought-together"]   # "final" is trained on the validation window
+ignored_categories = ["Other"]  # catch-all bucket of build_categories: never a match
+overfetch = 3                   # ranked depth = overfetch * k before filtering
+
 # --- Per-category overrides -------------------------------------------------------------------
 # Toys_and_Games: 162k products, 432k users, 130k test users with history.
 [overrides.Toys_and_Games.eval]
@@ -103,3 +121,6 @@ patience = 5
 
 [overrides.Toys_and_Games.categories]
 metadata_depth = 1             # 173 toy types at level 1; two levels would leave 34% in "Other"
+
+[overrides.Toys_and_Games.shopping]
+near_duplicate_threshold = 0.90   # selected on Toys_and_Games validation: coarser types, more twins

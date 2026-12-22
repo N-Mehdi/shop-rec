@@ -18,6 +18,17 @@ The demo shop shows, for a chosen category and customer, their purchase history 
 
 A fourth list, **Top picks**, is the LightGBM reranking of all candidates.
 
+The shop has two modes. **Go shopping** (the default) lets a visitor search the catalog by title
+and fill a basket; the basket lists are recomputed at every addition or removal, treating the
+basket as the purchase history of a customer on the shop's "today" (the cutoff). They follow the
+moment of purchase: **Recommended next** first, then **Frequently bought together**, then **Top
+picks**, all without near duplicates of the basket items (see
+[Near-duplicate filter](#near-duplicate-filter-of-the-basket-blocks)). Similar products are no
+longer a basket-wide list: every product (search result, recommendation or basket line) has a
+**See similar** button that opens its alternatives (`GET /items/{item_id}/similar`) right below
+it. **Existing customer** shows a real customer's history and the four blocks, unchanged. Both
+modes use the same trained models: the shopping mode adds no training.
+
 ## Results
 
 One table per category, test period 2022-01-01 to Sept. 2023, customers with a purchase before
@@ -185,7 +196,9 @@ otherwise), and the recommendation endpoints take `?k=` (default `TOP_K`).
 
 | Endpoint | Description |
 |---|---|
-| `GET /categories` | Served shops with display name, catalog size, customers and cutoff |
+| `GET /categories` | Served shops with display name, catalog size, customers, cutoff and basket limit |
+| `GET /items/search?q=&limit=` | Title search, case-insensitive: every word must start a word of the title; the query as a phrase first, then recent popularity. Without `q`: popular products |
+| `POST /recommendations/session` | Shopping mode: body `{"category", "items": [ordered item ids], "k"}`, returns the three basket blocks in display order: `for-you`, `bought-together`, `final` (see below) |
 | `GET /recommendations/{user_id}/for-you` | Block 1, SASRec (popularity for unknown users) |
 | `GET /recommendations/{user_id}/bought-together` | Block 2, co-purchases of the recent items |
 | `GET /recommendations/{user_id}/similar` | Block 3, similar products with new products promoted |
@@ -193,6 +206,83 @@ otherwise), and the recommendation endpoints take `?k=` (default `TOP_K`).
 | `GET /items/{item_id}/similar`, `/items/{item_id}/bought-together` | Product-page blocks |
 | `GET /users`, `/users/{user_id}/history`, `/items/{item_id}` | Demo helpers |
 | `GET /health`, `GET /metrics` | Readiness and Prometheus metrics |
+
+`POST /recommendations/session` treats the basket as the history of a customer dated the cutoff
+and runs it through the same service code as a real customer: the same sources, the same
+candidate builder and the same reranker features (`user_history_len` = basket size,
+`user_last_purchase_days` = 0, `same_store_share` over the basket, ...). Basket items are never
+recommended; an empty basket gets the popular products; duplicates are collapsed; unknown ids
+return 404 with the list of unknown ids; more than `[serving] max_basket_items` products (50, the
+SASRec context length) returns 422. The blocks come back in display order and without near
+duplicates of the basket items (next section); alternatives of one product come from
+`GET /items/{item_id}/similar`.
+
+```bash
+# Mario Kart 8 Deluxe + Switch Pro Controller in the basket
+curl -s -X POST localhost:8000/recommendations/session -H 'content-type: application/json' \
+  -d '{"category": "Video_Games", "items": ["B071XNBL33", "B0714J4D8X"], "k": 5}'
+```
+
+### Near-duplicate filter of the basket blocks
+
+A basket block should not offer the same product again under another listing (another edition,
+bundle or colour of a basket item). In the shopping mode, a recommended product is dropped when it
+has the **same product category** as a basket item (`models/<category>/categories.parquet`; the
+"Other" catch-all never matches) and their fused text + image cosine (the vectors of the similar
+products, step 3) is at least `near_duplicate_threshold`. Each block ranks `overfetch` × k
+(30 for k = 10) candidates, drops basket items and near duplicates, and tops up from recent popularity if fewer
+than k remain. The filter only applies to basket blocks: the customer mode and the
+product-page endpoints are unchanged. Settings are the `[shopping]` table of
+`configs/params.toml`; a threshold above 1 disables the filter.
+
+**Choosing the threshold on validation, never on test** (`scripts/evaluate_near_duplicates.py
+--category C`). Real customer histories stand in for baskets: each validation customer (purchase
+before the validation cutoff, 180 days before the test cutoff) gets the `for-you` and
+`bought-together` blocks with the models of the validation phase (SASRec trained before that
+cutoff), with and without the filter, scored against their purchases in the validation window.
+`final` is left out of the choice because the reranker is trained on that window's labels. The
+selected value is the **lowest** threshold of the grid whose mean relative nDCG@10 loss over the
+two blocks stays within 2% (`max_relative_ndcg_loss`): the strictest filter that the metrics
+tolerate, because the metrics cannot reward the diversity the filter buys. Validation nDCG@10 /
+Recall@10 and products replaced per list (10 slots):
+
+| Threshold | Video Games `for-you` | `bought-together` | Replaced | Toys and Games `for-you` | `bought-together` | Replaced |
+|---|---|---|---:|---|---|---:|
+| off | 0.0230 / 0.0378 | 0.0111 / 0.0187 | 0 | 0.0065 / 0.0101 | 0.0045 / 0.0070 | 0 |
+| 0.70 | 0.0220 / 0.0370 | 0.0110 / 0.0183 | 0.42 | 0.0055 / 0.0087 | 0.0034 / 0.0054 | 0.99 |
+| 0.75 | **0.0225 / 0.0376** | **0.0111 / 0.0185** | 0.22 | 0.0058 / 0.0090 | 0.0037 / 0.0058 | 0.58 |
+| 0.80 | 0.0227 / 0.0374 | 0.0112 / 0.0187 | 0.09 | 0.0061 / 0.0096 | 0.0041 / 0.0065 | 0.28 |
+| 0.85 | 0.0229 / 0.0377 | 0.0112 / 0.0187 | 0.03 | 0.0063 / 0.0098 | 0.0043 / 0.0068 | 0.11 |
+| 0.90 | 0.0230 / 0.0378 | 0.0111 / 0.0187 | 0.01 | **0.0064 / 0.0100** | **0.0044 / 0.0070** | 0.03 |
+| 0.95 | 0.0230 / 0.0378 | 0.0111 / 0.0187 | 0.00 | 0.0065 / 0.0101 | 0.0045 / 0.0070 | 0.00 |
+
+Validation users: 9,039 (Video Games), the seeded sample of 25,000 (Toys and Games). "Replaced" is
+the mean over the two blocks. Selected: **0.75 for Video Games** (mean nDCG loss 1.3%) and
+**0.90 for Toys and Games** (1.0%; 0.85 already loses 3.1%). Toys have one-level categories
+("Preschool", "Puzzles", ...), so the same category holds more distinct products that look alike
+(two puzzles, two plush toys), and a low threshold removes products that customers do buy
+together; Video Games categories have two levels (platform and product type), so a same-category
+match at 0.75 is a closer substitute. The values are written in `[shopping]` and
+`[overrides.Toys_and_Games.shopping]`.
+
+**Effect on test** (test customers, selected threshold, all three blocks, scored once):
+
+| Block | Video Games nDCG@10 off → on | Recall@10 off → on | Replaced | Toys and Games nDCG@10 off → on | Recall@10 off → on | Replaced |
+|---|---|---|---:|---|---|---:|
+| Recommended next (`for-you`) | 0.0210 → 0.0201 (-3.8%) | 0.0324 → 0.0313 (-3.4%) | 0.20 | 0.0043 → 0.0043 (-0.0%) | 0.0061 → 0.0061 (0.0%) | 0.02 |
+| Frequently bought together | 0.0087 → 0.0084 (-3.5%) | 0.0135 → 0.0129 (-3.9%) | 0.22 | 0.0030 → 0.0030 (-0.0%) | 0.0043 → 0.0043 (-0.6%) | 0.05 |
+| Top picks (`final`) | 0.0272 → 0.0264 (-2.8%) | 0.0422 → 0.0407 (-3.5%) | 0.52 | 0.0050 → 0.0050 (-1.1%) | 0.0075 → 0.0074 (-1.0%) | 0.06 |
+
+Users: 17,730 (Video Games), 25,000 (Toys and Games sample). **The filter lowers every score**,
+by about 3–4% on Video Games and at most 1% on Toys and Games. This is expected and is the price
+of the feature: a customer who bought one edition of a product does sometimes buy another, and
+those repeat-like purchases count as hits. The Video Games loss on test is larger than on
+validation (3.8% vs 2.3% on `for-you`, 3.5% vs 0.3% on `bought-together`), and the 2% tolerance
+was not met on test (mean loss 3.7%): small in absolute terms (0.0008 nDCG for a fifth of a
+product replaced per list) but negative on all three blocks. The benefit (no second copy of
+the same game in a basket of a visitor) is not measurable with purchase data and is the reason
+the filter is on. `final` replaces more products (0.52 per list on Video Games), likely because
+its candidates include the content-similar products of step 3.
 
 ## Reproducing the pipeline
 
@@ -204,7 +294,7 @@ Every script takes `--category` (default `AMAZON_CATEGORY`); artefacts are named
 
 ```bash
 uv sync --all-extras                               # Python 3.12, CPU-only torch locally
-uv run ruff check . && uv run pytest               # lint + 72 tests (also run in GitHub Actions)
+uv run ruff check . && uv run pytest               # lint + 100 tests (also run in GitHub Actions)
 
 C=Toys_and_Games                                   # or Video_Games
 uv run python scripts/download_data.py --category $C --dry-run   # announces the size (2.9 GB for Toys)
@@ -446,10 +536,42 @@ runs after it in the benchmark and reuses part of those neighbours. A first benc
 while the drift report was using every core and with the neighbour cache warm from a previous
 pass, gave misleading numbers (p95 from 4 ms to 122 ms); the table above is the clean rerun.
 
+**Shopping mode** (`POST /recommendations/session`, the three basket blocks in one call, with the
+near-duplicate filter at the selected thresholds). Each basket is the last 1, 3 or 10 purchases
+of a distinct customer, 300 baskets per size after a 20-call warm-up, each size on its own freshly
+started API (`benchmark_api.py --target session --basket-sizes N`, results in
+`results/<category>/session_latency.json`):
+
+| Basket | Video Games p50 | p95 | Toys and Games p50 | p95 |
+|---|---:|---:|---:|---:|
+| 1 product | 25.7 ms | 31.8 ms | 43.1 ms | 52.7 ms |
+| 3 products | 34.7 ms | 49.0 ms | 43.1 ms | 62.5 ms |
+| 10 products | 30.7 ms | 36.5 ms | 38.8 ms | 44.8 ms |
+
+Compared with the earlier four-block session (p95 58–104 ms), dropping the basket-wide
+similar-products block lowers the p95 by 24–56%: the remaining cost is `final`, whose candidates include the Qdrant neighbours of the
+last `similar.history_items` = 5 products, and SASRec, whose input is always padded to 50 items,
+so beyond 5 products the latency stops growing. The cost of ranking 30 instead of 10 candidates per
+block and of the filter (one matrix product per basket category) is included but was not
+isolated. 3-product baskets keep
+a heavier tail than 10-product ones, as in the four-block measurement; this is not explained by
+the work done. Product search (`/items/search`) takes 4–20 ms on the 162k Toys and Games titles;
+"See similar" calls `GET /items/{item_id}/similar` (one Qdrant query).
+
+**No offline evaluation of the shopping mode.** It reuses models trained and evaluated on real
+customer histories; every metric published in this README is measured on those histories,
+including the effect of the near-duplicate filter, measured with customer histories standing in
+for baskets. A
+basket typed by a visitor is not a purchase sequence (no dates, products added in any order,
+possibly from several needs at once), so the reported nDCG and recall say nothing about how good
+the basket recommendations are. Measuring that would need logged sessions with their next
+purchases, which this dataset does not have.
+
 ### Step 7 – Monitoring and packaging
 
 - The API exports Prometheus metrics: request count, latency histogram and 5xx errors per route
-  template, and per **shop** (category): recommended items per block and product category, share
+  template, and per **shop** (category): recommended items per block (basket sessions as
+  `session-<block>`) and product category, share
   of new products, score histogram per block, and the PSI of the latest drift report. Grafana
   provisions its datasource and an 8-panel dashboard with a `shop` selector
   (`docker/grafana`, generated by `scripts/build_grafana_dashboard.py`).
@@ -502,6 +624,13 @@ pass, gave misleading numbers (p95 from 4 ms to 122 ms); the table above is the 
 - **Reranker on Toys and Games**: the candidates only contain 4.5% of the test purchases and the
   training window gives 2,939 positives; better candidate generation (more SASRec candidates,
   seasonal popularity) is the main lever, before any feature work.
+- **Shopping mode is not evaluated offline**: its lists come from models evaluated on customer
+  histories; a basket is scored as if it were bought on the cutoff day, in the order the products
+  were added. Its monitoring is limited to the Prometheus counters (`block="session-…"`).
+- **Near-duplicate filter**: its threshold is tuned with a metric that can only penalise it
+  (purchases of a second edition count as hits) and it lowers test nDCG@10 by up to 3.8% on Video
+  Games; its benefit is not measured. It relies on the 20 product categories: two near-identical
+  products in different categories, or both in "Other", are never filtered.
 - **Frozen state**: the API serves the state at the cutoff; there is no online update and no
   automatic retraining when the drift alert fires.
 - **Resources**: the Toys and Games service needs about 8.5 GB of RAM at load time (3 GB steady),
@@ -520,13 +649,13 @@ src/shoprec/
   evaluation/    Recall/nDCG/coverage, protocol (overall, warm, new items), paired bootstrap
   serving/       recommendation service, multi-category FastAPI app, Qdrant store
   monitoring/    Prometheus metrics (per shop), drift (PSI, Jensen-Shannon, KS)
-app/             Streamlit shop with category picker
+app/             Streamlit shop: category picker, shopping mode (search + basket), customer mode
 scripts/         CLI entry points (one per step + analyses), all with --category
 kaggle/          kernel template (the build/<category> folders are generated)
 configs/         params.toml (hyperparameters, per-category overrides)
 results/         <category>/metrics.json, reranker.json, latency.json, drift.json, ...
 docker/          Dockerfiles, Prometheus config, Grafana provisioning and dashboard
-tests/           72 tests (metrics, split leakage, models, reranker, API, UI, config, drift)
+tests/           100 tests (metrics, split leakage, models, reranker, API, shopping mode, UI, config, drift)
 ```
 
 ## License

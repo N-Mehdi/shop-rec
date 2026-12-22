@@ -1,26 +1,38 @@
 {
   "permissions": {
+    "defaultMode": "acceptEdits",
     "allow": [
+      "Bash(grep:*)",
+      "Bash(sed -n:*)",
+      "Bash(head:*)",
+      "Bash(tail:*)",
+      "Bash(wc:*)",
+      "Bash(sort:*)",
+      "Bash(ls:*)",
+      "Bash(cat:*)",
+      "Bash(echo:*)",
+      "Bash(cd:*)",
+      "Bash(pwd)",
+      "Bash(sleep:*)",
+      "Bash(jq:*)",
+      "Bash(mkdir:*)",
       "Bash(uv:*)",
-      "Bash(uv run:*)",
+      "Bash(curl:*)",
+      "Bash(docker:*)",
+      "Bash(kaggle:*)",
       "Bash(git add:*)",
       "Bash(git commit:*)",
       "Bash(git status:*)",
       "Bash(git diff:*)",
       "Bash(git log:*)",
-      "Bash(kaggle:*)",
-      "Bash(docker:*)",
-      "Bash(docker compose:*)",
-      "Bash(curl:*)",
-      "Bash(ls:*)",
-      "Bash(cat:*)",
+      "Bash(git grep:*)",
       "Edit",
       "Write"
     ],
     "deny": [
       "Bash(git push:*)",
       "Bash(rm -rf:*)",
-      "Read(.env)"
+      "Read(./.env)"
     ]
   }
 }

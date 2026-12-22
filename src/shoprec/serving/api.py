@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Query, Request, Response
+from pydantic import BaseModel, Field
 
 from shoprec.config import category_label
 from shoprec.serving.service import RecommenderService
@@ -21,18 +22,31 @@ from shoprec.serving.service import RecommenderService
 BLOCKS = ("for-you", "bought-together", "similar", "final")
 
 
+class BasketRequest(BaseModel):
+    """Body of /recommendations/session: a basket treated as a customer history."""
+
+    category: str | None = Field(None, description="served category (default AMAZON_CATEGORY)")
+    items: list[str] = Field(default_factory=list, description="item ids, oldest first")
+    k: int | None = Field(None, ge=1, le=100, description="products per block (default TOP_K)")
+
+
+def _items(recommendations: list[Any]) -> list[dict[str, Any]]:
+    """Recommendations as JSON objects."""
+    items: list[dict[str, Any]] = []
+    for recommendation in recommendations:
+        items.append(asdict(recommendation))
+    return items
+
+
 def _payload(
     category: str, user_id: str, block: str, recommendations: list[Any], started: float
 ) -> dict[str, Any]:
     """JSON body shared by every recommendation endpoint."""
-    items: list[dict[str, Any]] = []
-    for recommendation in recommendations:
-        items.append(asdict(recommendation))
     return {
         "category": category,
         "user_id": user_id,
         "block": block,
-        "items": items,
+        "items": _items(recommendations),
         "latency_ms": round((time.perf_counter() - started) * 1000, 2),
     }
 
@@ -40,10 +54,14 @@ def _payload(
 def create_app(
     loaders: dict[str, Callable[[], RecommenderService]],
     default_k: int,
+    serving: dict[str, int],
     default_category: str | None = None,
     drift_paths: dict[str, Path] | None = None,
 ) -> FastAPI:
-    """Build the app; each loader creates the service of one category once at startup."""
+    """Build the app; each loader creates the service of one category once at startup.
+
+    `serving` holds the [serving] table of params.toml (basket and search limits).
+    """
     from shoprec.monitoring.metrics import (
         instrument,
         metrics_response,
@@ -100,7 +118,9 @@ def create_app(
                 ordered.append(name)
         rows: list[dict[str, Any]] = []
         for name in ordered:
-            rows.append({"name": name, "label": category_label(name), **service(name).info()})
+            row = {"name": name, "label": category_label(name), **service(name).info()}
+            row["max_basket_items"] = serving["max_basket_items"]
+            rows.append(row)
         return rows
 
     @app.get("/users")
@@ -119,6 +139,22 @@ def create_app(
         if not rows:
             raise HTTPException(status_code=404, detail="unknown user or empty history")
         return {"category": category, "user_id": user_id, "items": rows}
+
+    @app.get("/items/search")
+    def search(
+        q: str = Query("", max_length=200, description="words of the title, any case"),
+        limit: int = Query(serving["search_limit"], ge=1, le=serving["max_search_limit"]),
+        category: str = category_query(),
+    ) -> dict[str, Any]:
+        """Products whose title contains every word, best match then recent popularity."""
+        started = time.perf_counter()
+        found = service(category).search(q, limit)
+        return {
+            "category": category,
+            "query": q,
+            "items": _items(found),
+            "latency_ms": round((time.perf_counter() - started) * 1000, 2),
+        }
 
     @app.get("/items/{item_id}")
     def item(item_id: str, category: str = category_query()) -> dict[str, Any]:
@@ -149,6 +185,31 @@ def create_app(
         started = time.perf_counter()
         found = service(category).bought_together_item(item_id, k)
         return _payload(category, "", "item-bought-together", found, started)
+
+    @app.post("/recommendations/session")
+    def session(basket: BasketRequest) -> dict[str, Any]:
+        """Basket blocks in display order (for-you, bought-together, final), near duplicates out."""
+        category = basket.category or fallback_category
+        shop = service(category)
+        limit = serving["max_basket_items"]
+        if len(basket.items) > limit:
+            raise HTTPException(status_code=422, detail=f"a basket holds at most {limit} items")
+        unknown = shop.unknown_items(basket.items)
+        if unknown:
+            detail = {"error": "unknown item ids", "category": category, "item_ids": unknown}
+            raise HTTPException(status_code=404, detail=detail)
+        started = time.perf_counter()
+        blocks = shop.basket(basket.items, basket.k or default_k)
+        payload: dict[str, Any] = {}
+        for name, recommendations in blocks.items():
+            record_recommendations(category, f"session-{name}", recommendations, shop)
+            payload[name] = _items(recommendations)
+        return {
+            "category": category,
+            "items": shop.basket_user(basket.items).history,
+            "blocks": payload,
+            "latency_ms": round((time.perf_counter() - started) * 1000, 2),
+        }
 
     @app.get("/recommendations/{user_id}/{block}")
     def block(
@@ -197,12 +258,13 @@ def build_app() -> FastAPI:
         qdrant = connect(settings.qdrant_url)
     loaders: dict[str, Callable[[], RecommenderService]] = {}
     drift_paths: dict[str, Path] = {}
+    serving = load_params(settings.params_path, settings.category)["serving"]
     for category in settings.categories:
         current = settings.for_category(category)
         loaders[category] = make_loader(current, load_params(current.params_path, category), qdrant)
         drift_paths[category] = current.results_dir / "drift.json"
 
-    return create_app(loaders, settings.top_k, settings.category, drift_paths)
+    return create_app(loaders, settings.top_k, serving, settings.category, drift_paths)
 
 
 def make_loader(settings: Any, params: dict[str, Any], qdrant: Any) -> Callable[[], Any]:

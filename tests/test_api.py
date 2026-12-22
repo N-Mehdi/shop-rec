@@ -5,7 +5,7 @@ from shoprec.data.split import build_eval_users, temporal_split
 from shoprec.features.candidates import FEATURES, CandidateBuilder
 from shoprec.models.reranker import train_reranker
 from shoprec.serving.api import create_app
-from shoprec.serving.service import RecommenderService, histories_before
+from shoprec.serving.service import RecommenderService, histories_before, near_duplicate_filter
 from shoprec.system import build_sources
 from tests import tiny_world as world
 
@@ -32,19 +32,48 @@ def client(tmp_path_factory):
     drift = tmp_path_factory.mktemp("drift") / "drift.json"
     drift.write_text('{"dimensions": {"recommended_category": {"psi": 0.5}}}')
     app = create_app(
-        loaders, default_k=5, default_category="Video_Games", drift_paths={"Toys_and_Games": drift}
+        loaders,
+        default_k=5,
+        serving=SERVING,
+        default_category="Video_Games",
+        drift_paths={"Toys_and_Games": drift},
     )
     with TestClient(app) as test_client:
         yield test_client
 
 
 CATEGORIES = ("Toys_and_Games", "Video_Games")
+SERVING = {"max_basket_items": 6, "search_limit": 5, "max_search_limit": 20}
+
+
+FILTERED = "Toys_and_Games"  # served with the near-duplicate filter, Video_Games without
+SHOPPING = {"near_duplicate_threshold": 0.6, "ignored_categories": ["Other"], "overfetch": 3}
+
+
+def tiny_categories():
+    categories = {}
+    for index in range(world.N_ITEMS):
+        categories[f"i{index}"] = f"Type {index // 10}"
+    return categories
 
 
 def make_service_loader(sources, items, histories, booster, name):
     def loader():
+        categories = tiny_categories()
+        near = None
+        if name == FILTERED:
+            near = near_duplicate_filter(SHOPPING, sources.similar.index, categories)
         return RecommenderService(
-            sources, items, histories, booster, per_source=10, history_items=3, name=name
+            sources,
+            items,
+            histories,
+            booster,
+            per_source=10,
+            history_items=3,
+            categories=categories,
+            name=name,
+            near_duplicates=near,
+            overfetch=SHOPPING["overfetch"],
         )
 
     return loader

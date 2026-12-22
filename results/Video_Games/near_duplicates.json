@@ -1,0 +1,152 @@
+{
+  "category": "Video_Games",
+  "k": 10,
+  "selected_threshold": 0.75,
+  "configured_threshold": 0.85,
+  "validation_users": 9039,
+  "test_users": 17730,
+  "validation": [
+    {
+      "block": "for-you",
+      "threshold": "off",
+      "ndcg@10": 0.02304156325420907,
+      "recall@10": 0.03783418230432774,
+      "replaced_per_user": 0.0
+    },
+    {
+      "block": "for-you",
+      "threshold": 0.7,
+      "ndcg@10": 0.02203249658435238,
+      "recall@10": 0.03695834795687042,
+      "replaced_per_user": 0.4415311428255338
+    },
+    {
+      "block": "for-you",
+      "threshold": 0.75,
+      "ndcg@10": 0.02250932846135783,
+      "recall@10": 0.03758987061793175,
+      "replaced_per_user": 0.22259099457904635
+    },
+    {
+      "block": "for-you",
+      "threshold": 0.8,
+      "ndcg@10": 0.022733532044569526,
+      "recall@10": 0.037387045821678476,
+      "replaced_per_user": 0.09624958513109858
+    },
+    {
+      "block": "for-you",
+      "threshold": 0.85,
+      "ndcg@10": 0.022923226244338814,
+      "recall@10": 0.037718940942820196,
+      "replaced_per_user": 0.02599845115610134
+    },
+    {
+      "block": "for-you",
+      "threshold": 0.9,
+      "ndcg@10": 0.023045912111631688,
+      "recall@10": 0.03783418230432774,
+      "replaced_per_user": 0.006637902422834384
+    },
+    {
+      "block": "for-you",
+      "threshold": 0.95,
+      "ndcg@10": 0.02304156325420907,
+      "recall@10": 0.03783418230432774,
+      "replaced_per_user": 0.000442526828188959
+    },
+    {
+      "block": "bought-together",
+      "threshold": "off",
+      "ndcg@10": 0.01113403998820399,
+      "recall@10": 0.018656411774572668,
+      "replaced_per_user": 0.0
+    },
+    {
+      "block": "bought-together",
+      "threshold": 0.7,
+      "ndcg@10": 0.011019196362362888,
+      "recall@10": 0.018301296766288062,
+      "replaced_per_user": 0.4041376258435668
+    },
+    {
+      "block": "bought-together",
+      "threshold": 0.75,
+      "ndcg@10": 0.011099162733573547,
+      "recall@10": 0.018468561370990438,
+      "replaced_per_user": 0.2113065604602279
+    },
+    {
+      "block": "bought-together",
+      "threshold": 0.8,
+      "ndcg@10": 0.01119431466325357,
+      "recall@10": 0.01872916050314616,
+      "replaced_per_user": 0.09038610465759486
+    },
+    {
+      "block": "bought-together",
+      "threshold": 0.85,
+      "ndcg@10": 0.011178398821018894,
+      "recall@10": 0.018666469202486054,
+      "replaced_per_user": 0.032636353578935726
+    },
+    {
+      "block": "bought-together",
+      "threshold": 0.9,
+      "ndcg@10": 0.01114632501045026,
+      "recall@10": 0.018656411774572668,
+      "replaced_per_user": 0.008076114614448501
+    },
+    {
+      "block": "bought-together",
+      "threshold": 0.95,
+      "ndcg@10": 0.01113403998820399,
+      "recall@10": 0.018656411774572668,
+      "replaced_per_user": 0.000442526828188959
+    }
+  ],
+  "test": [
+    {
+      "block": "for-you",
+      "threshold": "off",
+      "ndcg@10": 0.020952296157341527,
+      "recall@10": 0.03235446935580986,
+      "replaced_per_user": 0.0
+    },
+    {
+      "block": "for-you",
+      "threshold": 0.75,
+      "ndcg@10": 0.02014618300002267,
+      "recall@10": 0.031260584313109255,
+      "replaced_per_user": 0.2
+    },
+    {
+      "block": "bought-together",
+      "threshold": "off",
+      "ndcg@10": 0.008725408031472263,
+      "recall@10": 0.013460330899834139,
+      "replaced_per_user": 0.0
+    },
+    {
+      "block": "bought-together",
+      "threshold": 0.75,
+      "ndcg@10": 0.008423963172777126,
+      "recall@10": 0.012928800509736839,
+      "replaced_per_user": 0.21596164692611394
+    },
+    {
+      "block": "final",
+      "threshold": "off",
+      "ndcg@10": 0.027159717597553156,
+      "recall@10": 0.042208427983348756,
+      "replaced_per_user": 0.0
+    },
+    {
+      "block": "final",
+      "threshold": 0.75,
+      "ndcg@10": 0.026395271863023758,
+      "recall@10": 0.04071331085396269,
+      "replaced_per_user": 0.5210377890580936
+    }
+  ]
+}

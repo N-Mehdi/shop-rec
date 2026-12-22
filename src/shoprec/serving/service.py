@@ -2,6 +2,7 @@
 
 import math
 import os
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
@@ -15,10 +16,12 @@ import polars as pl
 from shoprec.data.split import EvalUser
 from shoprec.features.candidates import FEATURES, CandidateBuilder, Sources
 from shoprec.models.base import fill_with, top_k_excluding
+from shoprec.models.near_duplicates import NearDuplicateFilter
 from shoprec.models.reranker import rank_candidates
 from shoprec.models.similar import SimilarItemsRecommender
 
 NEIGHBOUR_CACHE_SIZE = int(os.environ.get("NEIGHBOUR_CACHE_SIZE", "50000"))
+BASKET_USER = "basket"
 
 
 @dataclass
@@ -47,9 +50,13 @@ class RecommenderService:
         similar_block: SimilarItemsRecommender | None = None,
         categories: dict[str, str] | None = None,
         name: str = "",
+        near_duplicates: NearDuplicateFilter | None = None,
+        overfetch: int = 1,
     ) -> None:
         """Index the catalog for display and keep user histories (frozen at the cutoff)."""
         self.name = name
+        self.near_duplicates = near_duplicates
+        self.overfetch = overfetch
         self.sources = sources
         self.categories = categories or {}
         self.similar_block = similar_block or sources.similar
@@ -62,6 +69,7 @@ class RecommenderService:
         ):
             self.catalog[row["item_id"]] = row
         self.known_items = set(sources.popularity.counts)
+        self.search_table = search_table(items, sources.popularity.counts)
 
     def user(self, user_id: str) -> EvalUser:
         """User with their history (empty for unknown users: cold start)."""
@@ -113,8 +121,11 @@ class RecommenderService:
         return self._describe_all(scored)
 
     def for_you(self, user_id: str, k: int) -> list[Recommendation]:
-        """Block 1, "Recommended for you": SASRec on the user's sequence (popularity fallback)."""
-        user = self.user(user_id)
+        """Block 1 for a known customer (see `for_you_of`)."""
+        return self.for_you_of(self.user(user_id), k)
+
+    def for_you_of(self, user: EvalUser, k: int) -> list[Recommendation]:
+        """Block 1, "Recommended for you": SASRec on the sequence (popularity fallback)."""
         sasrec = self.sources.sasrec
         if sasrec is None or not user.history:
             return self.popular(set(user.history), k)
@@ -130,8 +141,11 @@ class RecommenderService:
         return self._describe_all(self.sources.cooccurrence.similar_items(item_id, k))
 
     def bought_together(self, user_id: str, k: int) -> list[Recommendation]:
-        """Block 2: co-purchases of the user's recent items, completed with popular products."""
-        user = self.user(user_id)
+        """Block 2 for a known customer (see `bought_together_of`)."""
+        return self.bought_together_of(self.user(user_id), k)
+
+    def bought_together_of(self, user: EvalUser, k: int) -> list[Recommendation]:
+        """Block 2: co-purchases of the recent items, completed with popular products."""
         scores = self.sources.cooccurrence.score_history(user.history)
         exclude = set(user.history)
         ranked = sorted(scores, key=lambda item: (-scores[item], item))
@@ -147,8 +161,11 @@ class RecommenderService:
         return self._describe_all(self.sources.similar.neighbours(item_id)[:k])
 
     def similar(self, user_id: str, k: int) -> list[Recommendation]:
-        """Block 3: products similar to the user's last purchases, with new products promoted."""
-        user = self.user(user_id)
+        """Block 3 for a known customer (see `similar_of`)."""
+        return self.similar_of(self.user(user_id), k)
+
+    def similar_of(self, user: EvalUser, k: int) -> list[Recommendation]:
+        """Block 3: products similar to the last purchases, with new products promoted."""
         if not user.history:
             return self.popular(set(), k)
         items, scores = self.similar_block.recommend_with_scores(user, k)
@@ -158,10 +175,15 @@ class RecommenderService:
         return self._describe_all(scored)
 
     def final(self, user_id: str, k: int) -> list[Recommendation]:
+        """Final list for a known customer (see `final_of`)."""
+        return self.final_of(self.user(user_id), k)
+
+    def final_of(self, user: EvalUser, k: int) -> list[Recommendation]:
         """Final list: candidates of every source reranked by LightGBM."""
-        user = self.user(user_id)
-        if not user.history or self.booster is None:
-            return self.similar(user_id, k) if user.history else self.popular(set(), k)
+        if not user.history:
+            return self.popular(set(), k)
+        if self.booster is None:
+            return self.similar_of(user, k)
         sasrec_scores = None
         if self.sources.sasrec is not None:
             sasrec_scores = self.sources.sasrec.user_scores([user.history])[0]
@@ -170,6 +192,68 @@ class RecommenderService:
             return self.popular(set(user.history), k)
         ranked = rank_candidates(self.booster, frame, FEATURES, k)[user.user_id]
         return self._describe_all(self._final_scores(frame, ranked))
+
+    def basket_user(self, items: list[str]) -> EvalUser:
+        """A basket as a customer history, every item dated the cutoff (the shop's "today")."""
+        history: list[str] = []
+        times: list[datetime] = []
+        for item_id in items:
+            if item_id not in history:
+                history.append(item_id)
+                times.append(self.sources.cutoff)
+        return EvalUser(user_id=BASKET_USER, history=history, history_times=times, targets=set())
+
+    def unknown_items(self, items: list[str]) -> list[str]:
+        """Ids of a list that are not in the catalog, in input order."""
+        unknown: list[str] = []
+        for item_id in items:
+            if item_id not in self.catalog and item_id not in unknown:
+                unknown.append(item_id)
+        return unknown
+
+    def basket_blocks(self) -> dict[str, Callable[[EvalUser, int], list[Recommendation]]]:
+        """Blocks of the shopping mode in display order (same code as for customers)."""
+        return {
+            "for-you": self.for_you_of,
+            "bought-together": self.bought_together_of,
+            "final": self.final_of,
+        }
+
+    def basket(self, items: list[str], k: int) -> dict[str, list[Recommendation]]:
+        """The basket blocks, in display order, without near duplicates of the basket items."""
+        user = self.basket_user(items)
+        depth = k * self.overfetch if self.near_duplicates is not None else k
+        blocks: dict[str, list[Recommendation]] = {}
+        for name, block in self.basket_blocks().items():
+            blocks[name] = self.without_near_duplicates(user, block(user, depth), k)
+        return blocks
+
+    def without_near_duplicates(
+        self, user: EvalUser, ranked: list[Recommendation], k: int
+    ) -> list[Recommendation]:
+        """Top k of a ranked list after the near-duplicate filter, completed by popularity."""
+        if self.near_duplicates is None:
+            return ranked[:k]
+        by_item: dict[str, Recommendation] = {}
+        ids: list[str] = []
+        for recommendation in ranked:
+            by_item[recommendation.item_id] = recommendation
+            ids.append(recommendation.item_id)
+        popularity = self.sources.popularity
+        kept = self.near_duplicates.select(user.history, ids, popularity.ranking, k)
+        selected: list[Recommendation] = []
+        for item_id in kept:
+            if item_id in by_item:
+                selected.append(by_item[item_id])
+            else:
+                selected.append(self.describe(item_id, float(popularity.counts.get(item_id, 0))))
+        return selected
+
+    def search(self, query: str, limit: int) -> list[Recommendation]:
+        """Products whose title matches every word of the query; popular products without one."""
+        if not query.split():
+            return self.popular(set(), limit)
+        return self._describe_all(search_items(self.search_table, query, limit))
 
     def _final_scores(
         self, frame: pl.DataFrame, ranked: list[str]
@@ -205,6 +289,55 @@ class RecommenderService:
         for count, user_id in candidates[:limit]:
             users.append({"user_id": user_id, "purchases": count})
         return users
+
+
+def search_table(items: pl.DataFrame, popularity: dict[str, int]) -> pl.DataFrame:
+    """Lower-cased titles with the recent popularity of each product (search index)."""
+    ids: list[str] = []
+    counts: list[float] = []
+    for item_id in items["item_id"].to_list():
+        ids.append(item_id)
+        counts.append(float(popularity.get(item_id, 0)))
+    return pl.DataFrame(
+        {
+            "item_id": ids,
+            "title": items["title"].fill_null("").str.to_lowercase(),
+            "pop": counts,
+        }
+    )
+
+
+def search_items(table: pl.DataFrame, query: str, limit: int) -> list[tuple[str, float | None]]:
+    """Case-insensitive title search: every word must start a word of the title.
+
+    Sorted by relevance tier (the query as a phrase before scattered words), then by recent
+    popularity, then by id.
+    """
+    words = query.lower().split()
+    found = table.filter(_all_words(words)).with_columns(_match_tier(" ".join(words)).alias("tier"))
+    top = found.sort(["tier", "pop", "item_id"], descending=[False, True, False]).head(limit)
+    scored: list[tuple[str, float | None]] = []
+    for item_id, popularity in top.select("item_id", "pop").iter_rows():
+        scored.append((item_id, popularity))
+    return scored
+
+
+def _word_start(text: str) -> str:
+    """Regex matching `text` at the start of a word (case already lowered)."""
+    return r"(^|\W)" + re.escape(text)
+
+
+def _all_words(words: list[str]) -> pl.Expr:
+    """Filter: the title contains every query word, each at the start of a word."""
+    condition = pl.lit(True)
+    for word in words:
+        condition = condition & pl.col("title").str.contains(_word_start(word))
+    return condition
+
+
+def _match_tier(phrase: str) -> pl.Expr:
+    """Relevance tier: 0 when the title contains the query as a phrase, 1 for scattered words."""
+    return pl.when(pl.col("title").str.contains(_word_start(phrase))).then(0).otherwise(1)
 
 
 def histories_before(
@@ -310,4 +443,18 @@ def load_service(settings: Any, params: dict[str, Any], qdrant: Any | None) -> R
         similar_block,
         categories,
         settings.category,
+        near_duplicate_filter(params["shopping"], sources.similar.index, categories),
+        params["shopping"]["overfetch"],
+    )
+
+
+def near_duplicate_filter(
+    shopping: dict[str, Any], index: Any, categories: dict[str, str]
+) -> NearDuplicateFilter | None:
+    """Filter of the shopping mode from params.toml [shopping] (None when disabled: > 1)."""
+    threshold = shopping["near_duplicate_threshold"]
+    if threshold > 1 or not categories:
+        return None
+    return NearDuplicateFilter(
+        index.vectors, index.row, categories, threshold, shopping["ignored_categories"]
     )

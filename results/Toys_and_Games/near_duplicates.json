@@ -1,0 +1,152 @@
+{
+  "category": "Toys_and_Games",
+  "k": 10,
+  "selected_threshold": 0.9,
+  "configured_threshold": 0.85,
+  "validation_users": 25000,
+  "test_users": 25000,
+  "validation": [
+    {
+      "block": "for-you",
+      "threshold": "off",
+      "ndcg@10": 0.006489658084844257,
+      "recall@10": 0.010061772040610494,
+      "replaced_per_user": 0.0
+    },
+    {
+      "block": "for-you",
+      "threshold": 0.7,
+      "ndcg@10": 0.005492130130032748,
+      "recall@10": 0.008699701509275038,
+      "replaced_per_user": 0.7196
+    },
+    {
+      "block": "for-you",
+      "threshold": 0.75,
+      "ndcg@10": 0.0057838507929649915,
+      "recall@10": 0.009047910849376064,
+      "replaced_per_user": 0.41712
+    },
+    {
+      "block": "for-you",
+      "threshold": 0.8,
+      "ndcg@10": 0.006146550033814633,
+      "recall@10": 0.009589114328121382,
+      "replaced_per_user": 0.20088
+    },
+    {
+      "block": "for-you",
+      "threshold": 0.85,
+      "ndcg@10": 0.006312527432106603,
+      "recall@10": 0.009836198964142638,
+      "replaced_per_user": 0.07196
+    },
+    {
+      "block": "for-you",
+      "threshold": 0.9,
+      "ndcg@10": 0.006437267709792103,
+      "recall@10": 0.00999843870727716,
+      "replaced_per_user": 0.0186
+    },
+    {
+      "block": "for-you",
+      "threshold": 0.95,
+      "ndcg@10": 0.006489658084844257,
+      "recall@10": 0.010061772040610494,
+      "replaced_per_user": 0.00136
+    },
+    {
+      "block": "bought-together",
+      "threshold": "off",
+      "ndcg@10": 0.004482631967200775,
+      "recall@10": 0.007040194902423361,
+      "replaced_per_user": 0.0
+    },
+    {
+      "block": "bought-together",
+      "threshold": 0.7,
+      "ndcg@10": 0.0034094632229594267,
+      "recall@10": 0.005366403735153735,
+      "replaced_per_user": 1.2536
+    },
+    {
+      "block": "bought-together",
+      "threshold": 0.75,
+      "ndcg@10": 0.0037222229067304926,
+      "recall@10": 0.005822486723278563,
+      "replaced_per_user": 0.74284
+    },
+    {
+      "block": "bought-together",
+      "threshold": 0.8,
+      "ndcg@10": 0.0041147051854523945,
+      "recall@10": 0.006460057152848992,
+      "replaced_per_user": 0.36812
+    },
+    {
+      "block": "bought-together",
+      "threshold": 0.85,
+      "ndcg@10": 0.004328905612944396,
+      "recall@10": 0.006847194902423362,
+      "replaced_per_user": 0.15228
+    },
+    {
+      "block": "bought-together",
+      "threshold": 0.9,
+      "ndcg@10": 0.004427612726810833,
+      "recall@10": 0.006996861569090028,
+      "replaced_per_user": 0.04364
+    },
+    {
+      "block": "bought-together",
+      "threshold": 0.95,
+      "ndcg@10": 0.004482631967200775,
+      "recall@10": 0.007040194902423361,
+      "replaced_per_user": 0.00344
+    }
+  ],
+  "test": [
+    {
+      "block": "for-you",
+      "threshold": "off",
+      "ndcg@10": 0.00425783471385974,
+      "recall@10": 0.006061482917287143,
+      "replaced_per_user": 0.0
+    },
+    {
+      "block": "for-you",
+      "threshold": 0.9,
+      "ndcg@10": 0.004257454098912834,
+      "recall@10": 0.006061482917287143,
+      "replaced_per_user": 0.01692
+    },
+    {
+      "block": "bought-together",
+      "threshold": "off",
+      "ndcg@10": 0.0030109619133441997,
+      "recall@10": 0.004282790456560006,
+      "replaced_per_user": 0.0
+    },
+    {
+      "block": "bought-together",
+      "threshold": 0.9,
+      "ndcg@10": 0.0030102868625483926,
+      "recall@10": 0.004257723789893339,
+      "replaced_per_user": 0.0464
+    },
+    {
+      "block": "final",
+      "threshold": "off",
+      "ndcg@10": 0.005022883194862137,
+      "recall@10": 0.007464228203834357,
+      "replaced_per_user": 0.0
+    },
+    {
+      "block": "final",
+      "threshold": 0.9,
+      "ndcg@10": 0.00496966807513298,
+      "recall@10": 0.007388228203834357,
+      "replaced_per_user": 0.06104
+    }
+  ]
+}
